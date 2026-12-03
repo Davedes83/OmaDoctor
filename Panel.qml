@@ -6,6 +6,9 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+// Qt 6.12 (Omarchy 4.5 / 4.6+) ships its own QtQuick.Color type that shadows a
+// bare "Color", so the theme palette must be reached through the Commons alias.
+import qs.Commons as Commons
 import "Model.js" as Model
 
 // OmaDoctor -- a bar widget that runs read-only diagnostics and explains what
@@ -115,10 +118,19 @@ Panel {
     root.setSetting("pollSeconds", root.pollMs > 0 ? 0 : 300)
   }
 
-  readonly property color foreground: bar ? bar.barForeground : Color.foreground
-  readonly property color accent: Color.accent
-  readonly property color urgent: Color.urgent
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+
+  // Bar geometry, lifted off the host. The qs.Ui.Panel base (unlike BarWidget)
+  // does not declare these, so a Panel-based widget must define them itself for
+  // the bar's ModuleSlot.injectProps to find and set `fixedEdge`, and to lay out
+  // cleanly on a vertical (left/right) bar. `vertical` and `barSize` mirror
+  // BarWidget; `fixedEdge` is the edge that stays put as the widget grows.
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+  property string fixedEdge: "center"
 
   // Refined surface colours. `muted`/`subtle` step secondary text back so the
   // hierarchy reads: finding title first, evidence second. `card*` are the
@@ -1193,9 +1205,20 @@ Panel {
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
-  readonly property real openPanelIndicatorWidth: button.glyphPaintedWidth
-  readonly property real openPanelIndicatorHeight: Math.max(
-    Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
+  // The open-panel mark. Bar.qml reads `openPanelIndicatorWidth` on a horizontal
+  // bar and `openPanelIndicatorHeight` on a vertical one (Bar.qml: "root.vertical
+  // ? openPanelIndicatorHeight : openPanelIndicatorWidth"), so each is sized for
+  // the orientation it is actually drawn in: the along-bar extent is the icon's
+  // painted width, and the cross-bar extent is a fraction of the bar's thickness
+  // (`barSize` on a vertical bar, the icon slot on a horizontal one, exactly as
+  // before). Sizing the cross-bar extent off `barSize` keeps the mark inside the
+  // slot on left/right bars instead of overflowing it.
+  readonly property real openPanelIndicatorWidth: root.vertical
+    ? Math.max(Style.space(10), Math.round(root.barSize * 0.55))
+    : button.glyphPaintedWidth
+  readonly property real openPanelIndicatorHeight: root.vertical
+    ? button.glyphPaintedWidth
+    : Math.max(Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
 
   // ------------------------------------------------------------- the panel
   KeyboardPanel {
@@ -1623,20 +1646,20 @@ Panel {
         id: aiSheet
         anchors.fill: parent
         visible: root.aiConfirmOpened
-        // FULLY OPAQUE, and on the popup surface rather than Color.background.
+        // FULLY OPAQUE, and on the popup surface rather than Commons.Color.background.
         //
         // Util.alpha(c, a) SETS alpha to a -- it does not multiply -- so the
-        // previous Util.alpha(Color.background, 0.94) meant 6% of whatever was
+        // previous Util.alpha(Commons.Color.background, 0.94) meant 6% of whatever was
         // behind the sheet showed through, and on a bright wallpaper that
         // bleed-through was plainly readable as ghosting behind the prompt.
         //
-        // Color.popups.background is what the card underneath is painted with
-        // (see PopupCard: `color: Color.popups.background`), so using it makes
+        // Commons.Color.popups.background is what the card underneath is painted with
+        // (see PopupCard: `color: Commons.Color.popups.background`), so using it makes
         // the seam between sheet and card invisible. The alpha is forced to 1
         // on top of that, because a theme may set popups.background-alpha below
         // 1.0 for the card's sake -- but a consent dialog must not be see-through
         // whatever the theme says.
-        color: Util.alpha(Color.popups.background, 1.0)
+        color: Util.alpha(Commons.Color.popups.background, 1.0)
         borderSpec: Border.flat(root.accent, Style.normalBorderWidth)
         radius: Style.cornerRadius
 
